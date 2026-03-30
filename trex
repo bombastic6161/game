@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <base target="_self">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chrome Dino Game</title>
+    <meta name="description" content="Play the classic Chrome Dino game offline. Jump over cacti and avoid obstacles in this endless runner game.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'dino-gray': '#f7f7f7',
+                        'dino-dark': '#535353',
+                        'dino-green': '#0f9d58',
+                        'dino-red': '#db4437',
+                        'dino-yellow': '#f4b400',
+                        'dino-blue': '#4285f4'
+                    },
+                    fontFamily: {
+                        'dino': ['"Segoe UI"', 'Tahoma', 'Geneva', 'Verdana', 'sans-serif']
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'slide-in': 'slideIn 0.3s ease-out',
+                        'game-over': 'gameOver 0.5s ease-out'
+                    },
+                    keyframes: {
+                        slideIn: {
+                            '0%': { transform: 'translateY(-20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' }
+                        },
+                        gameOver: {
+                            '0%': { transform: 'scale(1)', opacity: '1' },
+                            '50%': { transform: 'scale(1.1)', opacity: '0.8' },
+                            '100%': { transform: 'scale(1)', opacity: '1' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+        }
+        
+        .game-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+            overflow: hidden;
+        }
+        
+        .game-canvas {
+            background-color: #f7f7f7;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            display: block;
+            margin: 0 auto;
+            cursor: pointer;
+        }
+        
+        .ground {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 20px;
+            background-color: #535353;
+        }
+        
+        .cloud {
+            position: absolute;
+            background-color: white;
+            border-radius: 50%;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        
+        .cactus {
+            position: absolute;
+            background-color: #0f9d58;
+            border-radius: 2px;
+        }
+        
+        .dino {
+            position: absolute;
+            background-color: #535353;
+            border-radius: 2px;
+            transition: transform 0.1s;
+        }
+        
+        .jump {
+            animation: jump 0.5s linear;
+        }
+        
+        @keyframes jump {
+            0% { transform: translateY(0); }
+            50% { transform: translateY(-100px); }
+            100% { transform: translateY(0); }
+        }
+        
+        .bird {
+            position: absolute;
+            background-color: #db4437;
+            border-radius: 50%;
+        }
+        
+        .score-display {
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+        
+        .game-over {
+            animation: gameOver 0.5s ease-out;
+        }
+        
+        .high-score-badge {
+            background: linear-gradient(135deg, #f4b400, #ff9800);
+            color: white;
+            font-weight: bold;
+        }
+        
+        .night-mode {
+            background-color: #1a1a1a;
+            color: #e0e0e0;
+        }
+        
+        .night-mode .game-canvas {
+            background-color: #2d2d2d;
+            border-color: #404040;
+        }
+        
+        .night-mode .ground {
+            background-color: #404040;
+        }
+        
+        .night-mode .dino {
+            background-color: #e0e0e0;
+        }
+        
+        .night-mode .cactus {
+            background-color: #0a8043;
+        }
+        
+        .night-mode .bird {
+            background-color: #c53929;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-dino-gray font-dino">
+    <!-- Header -->
+    <header class="bg-white shadow-sm">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div class="flex items-center space-x-3 mb-4 md:mb-0">
+                    <div class="w-10 h-10 bg-dino-blue rounded-full flex items-center justify-center">
+                        <span class="text-white font-bold text-xl">D</span>
+                    </div>
+                    <h1 class="text-2xl font-bold text-dino-dark">Chrome Dino Game</h1>
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    <button id="night-mode-toggle" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded-lg transition-colors">
+                        <i class="fas fa-moon mr-2"></i>
+                        <span>Night Mode</span>
+                    </button>
+                    <button id="sound-toggle" class="px-4 py-2 bg-dino-blue text-white hover:bg-blue-600 rounded-lg transition-colors">
+                        <i class="fas fa-volume-up mr-2"></i>
+                        <span>Sound: On</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8">
+        <div class="max-w-4xl mx-auto">
+            <!-- Game Section -->
+            <section class="mb-12">
+                <div class="text-center mb-8">
+                    <h2 class="text-3xl font-bold text-dino-dark mb-4">Chrome Dino Runner</h2>
+                    <p class="text-gray-600 mb-6">Press SPACE, UP ARROW, or CLICK to jump. Avoid cacti and birds!</p>
+                    
+                    <div class="flex flex-wrap justify-center gap-4 mb-6">
+                        <div class="bg-white rounded-lg shadow p-4">
+                            <div class="text-sm text-gray-500 mb-1">SCORE</div>
+                            <div id="score" class="text-3xl font-bold score-display text-dino-dark">0</div>
+                        </div>
+                        <div class="bg-white rounded-lg shadow p-4">
+                            <div class="text-sm text-gray-500 mb-1">HIGH SCORE</div>
+                            <div id="high-score" class="text-3xl font-bold score-display text-dino-green">0</div>
+                        </div>
+                        <div class="bg-white rounded-lg shadow p-4">
+                            <div class="text-sm text-gray-500 mb-1">SPEED</div>
+                            <div id="speed" class="text-3xl font-bold score-display text-dino-blue">1.0x</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Game Container -->
+                <div class="game-container mb-8">
+                    <canvas id="gameCanvas" width="800" height="300" class="game-canvas"></canvas>
+                    <div id="gameOverlay" class="absolute inset-0 flex flex-col items-center justify-center bg-black bg-opacity-50 rounded-lg transition-opacity">
+                        <div class="bg-white p-8 rounded-lg shadow-xl text-center max-w-md">
+                            <h3 class="text-2xl font-bold text-dino-dark mb-4" id="gameMessage">Chrome Dino Game</h3>
+                            <p class="text-gray-600 mb-6">Press SPACE or CLICK to start playing</p>
+                            <button id="startButton" class="px-8 py-3 bg-dino-green text-white font-bold rounded-lg hover:bg-green-600 transition-colors text-lg">
+                                START GAME
+                            </button>
+                            <div class="mt-6">
+                                <div class="flex items-center justify-center space-x-4 text-sm text-gray-500">
+                                    <div class="flex items-center">
+                                        <div class="w-4 h-4 bg-dino-green mr-2"></div>
+                                        <span>Cactus</span>
+                                    </div>
+                                    <div class="flex items-center">
+                                        <div class="w-4 h-4 bg-dino-red rounded-full mr-2"></div>
+                                        <span>Bird</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Controls -->
+                <div class="flex flex-wrap justify-center gap-4 mb-8">
+                    <button id="jumpBtn" class="px-6 py-3 bg-dino-blue text-white font-medium rounded-lg hover:bg-blue-600 transition-colors">
+                        <i class="fas fa-arrow-up mr-2"></i>
+                        JUMP
+                    </button>
+                    <button id="duckBtn" class="px-6 py-3 bg-dino-yellow text-white font-medium rounded-lg hover:bg-yellow-600 transition-colors">
+                        <i class="fas fa-arrow-down mr-2"></i>
+                        DUCK
+                    </button>
+                    <button id="pauseBtn" class="px-6 py-3 bg-gray-200 text-gray-800 font-medium rounded-lg hover:bg-gray-300 transition-colors">
+                        <i class="fas fa-pause mr-2"></i>
+                        PAUSE
+                    </button>
+                    <button id="restartBtn" class="px-6 py-3 bg-dino-red text-white font-medium rounded-lg hover:bg-red-600 transition-colors">
+                        <i class="fas fa-redo mr-2"></i>
+                        RESTART
+                    </button>
+                </div>
+            </section>
+
+            <!-- Game Info -->
+            <section class="mb-12">
+                <h2 class="text-2xl font-bold text-dino-dark mb-6 text-center">How to Play</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <div class="w-12 h-12 bg-dino-blue bg-opacity-10 rounded-full flex items-center justify-center mb-4">
+                            <i class="fas fa-running text-dino-blue text-xl"></i>
+                        </div>
+                        <h3 class="font-bold text-lg mb-2">Jump Over Obstacles</h3>
+                        <p class="text-gray-600">Press SPACE, UP ARROW, or click the JUMP button to make the dinosaur jump over cacti.</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <div class="w-12 h-12 bg-dino-green bg-opacity-10 rounded-full flex items-center justify-center mb-4">
+                            <i class="fas fa-crow text-dino-green text-xl"></i>
+                        </div>
+                        <h3 class="font-bold text-lg mb-2">Duck Under Birds</h3>
+                        <p class="text-gray-600">Press DOWN ARROW or click the DUCK button to avoid flying birds.</p>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow">
+                        <div class="w-12 h-12 bg-dino-yellow bg-opacity-10 rounded-full flex items-center justify-center mb-4">
+                            <i class="fas fa-tachometer-alt text-dino-yellow text-xl"></i>
+                        </div>
+                        <h3 class="font-bold text-lg mb-2">Speed Increases</h3>
+                        <p class="text-gray-600">The game gets faster as your score increases. Survive as long as possible!</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Leaderboard -->
+            <section class="mb-12">
+                <h2 class="text-2xl font-bold text-dino-dark mb-6 text-center">Top Scores</h2>
+                <div class="bg-white rounded-lg shadow overflow-hidden">
+                    <table class="w-full">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="py-3 px-4 text-left font-medium text-gray-700">Rank</th>
+                                <th class="py-3 px-4 text-left font-medium text-gray-700">Player</th>
+                                <th class="py-3 px-4 text-left font-medium text-gray-700">Score</th>
+                                <th class="py-3 px-4 text-left font-medium text-gray-700">Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaderboard-body"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-dino-dark text-white py-8">
+        <div class="container mx-auto px-4">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div class="mb-6 md:mb-0">
+                    <div class="flex items-center space-x-3 mb-4">
+                        <div class="w-8 h-8 bg-dino-blue rounded-full flex items-center justify-center">
+                            <span class="text-white font-bold">D</span>
+                        </div>
+                        <span class="text-lg font-medium">Chrome Dino Game</span>
+                    </div>
+                    <p class="text-gray-400 text-sm">The classic Chrome offline game. No internet required!</p>
+                </div>
+                
+                <div class="flex space-x-6">
+                    <a href="#" class="text-gray-400 hover:text-white transition-colors">
+                        <i class="fab fa-github text-xl"></i>
+                    </a>
+                    <a href="#" class="text-gray-400 hover:text-white transition-colors">
+                        <i class="fab fa-twitter text-xl"></i>
+                    </a>
+                    <a href="#" class="text-gray-400 hover:text-white transition-colors">
+                        <i class="fab fa-discord text-xl"></i>
+                    </a>
+                </div>
+            </div>
+            
+            <div class="border-t border-gray-800 mt-8 pt-8 text-center text-gray-500 text-sm">
+                <p>This is a fan-made clone of the Chrome Dino game. Chrome Dino is a trademark of Google LLC.</p>
+                <p class="mt-2">Made with <i class="fas fa-heart text-red-500"></i> for offline gaming enthusiasts</p>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Game Data
+        const gameData = {
+            "scores": [
+                { "rank": 1, "player": "DinoMaster", "score": 12543, "date": "2024-01-15" },
+                { "rank": 2, "player": "JumpKing", "score": 9876, "date": "2024-01-14" },
+                { "rank": 3, "player": "CactusJumper", "score": 8567, "date": "2024-01-13" },
+                { "rank": 4, "player": "SpeedRunner", "score": 7456, "date": "2024-01-12" },
+                { "rank": 5, "player": "OfflineHero", "score": 6321, "date": "2024-01-11" }
+            ],
+            "controls": [
+                { "key": "Space/Up Arrow", "action": "Jump over obstacles" },
+                { "key": "Down Arrow", "action": "Duck under birds" },
+                { "key": "P", "action": "Pause/Resume game" },
+                { "key": "R", "action": "Restart game" }
+            ],
+            "features": [
+                { "icon": "fa-running", "title": "Endless Runner", "desc": "Game continues until you hit an obstacle" },
+                { "icon": "fa-chart-line", "title": "Increasing Speed", "desc": "Speed increases as your score gets higher" },
+                { "icon": "fa-trophy", "title": "High Scores", "desc": "Track your best scores locally" },
+                { "icon": "fa-palette", "title": "Night Mode", "desc": "Toggle between light and dark themes" }
+            ]
+        };
+
+        // Game State
+        let gameState = {
+            score: 0,
+            highScore: localStorage.getItem('dinoHighScore') || 0,
+            speed: 1.0,
+            gameRunning: false,
+            gamePaused: false,
+            isJumping: false,
+            isDucking: false,
+            nightMode: false,
+            soundEnabled: true,
+            obstacles: [],
+            clouds: [],
+            lastObstacleTime: 0,
+            lastCloudTime: 0,
+            groundX: 0
+        };
+
+        // DOM Elements
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const highScoreElement = document.getElementById('high-score');
+        const speedElement = document.getElementById('speed');
+        const gameOverlay = document.getElementById('gameOverlay');
+        const gameMessage = document.getElementById('gameMessage');
+        const startButton = document.getElementById('startButton');
+        const leaderboardBody = document.getElementById('leaderboard-body');
+
+        // Game Constants
+        const DINO_WIDTH = 40;
+        const DINO_HEIGHT = 60;
+        const GROUND_HEIGHT = 20;
+        const OBSTACLE_TYPES = [
+            { type: 'cactus', width: 20, height: 40, color: '#0f9d58' },
+            { type: 'cactus', width: 30, height: 50, color: '#0a8043' },
+            { type: 'bird', width: 30, height: 30, color: '#db4437' }
+        ];
+        const CLOUD_SIZES = [30, 40, 50];
+
+        // Initialize Game
+        function initGame() {
+            // Set high score display
+            highScoreElement.textContent = gameState.highScore;
+            
+            // Render leaderboard
+            renderLeaderboard();
+            
+            // Set up event listeners
+            setupEventListeners();
+            
+            // Draw initial game state
+            drawGame();
+        }
+
+        // Render Functions
+        function renderLeaderboard() {
+            leaderboardBody.innerHTML = gameData.scores.map(score => `
+                <tr class="border-t border-gray-100 hover:bg-gray-50">
+                    <td class="py-3 px-4">
+                        <span class="inline-flex items-center justify-center w-6 h-6 rounded-full ${score.rank <= 3 ? 'high-score-badge' : 'bg-gray-200'}">
+                            ${score.rank}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 font-medium">${score.player}</td>
+                    <td class="py-3 px-4 font-bold text-dino-green">${score.score.toLocaleString()}</td>
+                    <td class="py-3 px-4 text-gray-600">${score.date}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderGameOverlay(message, showButton = true) {
+            gameMessage.textContent = message;
+            gameOverlay.classList.remove('hidden');
+            startButton.classList.toggle('hidden', !showButton);
+        }
+
+        // Game Drawing Functions
+        function drawDino() {
+            const dinoX = 50;
+            const dinoY = canvas.height - GROUND_HEIGHT - DINO_HEIGHT - (gameState.isDucking ? 20 : 0);
+            const dinoHeight = gameState.isDucking ? DINO_HEIGHT - 20 : DINO_HEIGHT;
+            
+            ctx.fillStyle = gameState.nightMode ? '#e0e0e0' : '#535353';
+            ctx.fillRect(dinoX, dinoY, DINO_WIDTH, dinoHeight);
+            
+            // Draw dino eye
+            ctx.fillStyle = 'white';
+            ctx.fillRect(dinoX + 25, dinoY + 10, 8, 8);
+            ctx.fillStyle = 'black';
+            ctx.fillRect(dinoX + 28, dinoY + 12, 4, 4);
+            
+            // Draw dino smile
+            ctx.beginPath();
+            ctx.moveTo(dinoX + 10, dinoY + 30);
+            ctx.lineTo(dinoX + 30, dinoY + 30);
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        function drawGround() {
+            ctx.fillStyle = gameState.nightMode ? '#404040' : '#535353';
+            ctx.fillRect(0, canvas.height - GROUND_HEIGHT, canvas.width, GROUND_HEIGHT);
+            
+            // Draw ground pattern
+            ctx.fillStyle = gameState.nightMode ? '#505050' : '#636363';
+            for (let i = 0; i < canvas.width; i += 40) {
+                ctx.fillRect(i + gameState.groundX, canvas.height - GROUND_HEIGHT, 20, 5);
+            }
+        }
+
+        function drawClouds() {
+            gameState.clouds.forEach(cloud => {
+                ctx.fillStyle = gameState.nightMode ? 'rgba(255,255,255,0.2)' : 'white';
+                ctx.beginPath();
+                ctx.arc(cloud.x, cloud.y, cloud.size, 0, Math.PI * 2);
+                ctx.arc(cloud.x + cloud.size * 0.8, cloud.y, cloud.size * 0.7, 0, Math.PI * 2);
+                ctx.arc(cloud.x - cloud.size * 0.8, cloud.y, cloud.size * 0.7, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawObstacles() {
+            gameState.obstacles.forEach(obstacle => {
+                ctx.fillStyle = obstacle.color;
+                if (obstacle.type === 'bird') {
+                    ctx.beginPath();
+                    ctx.arc(obstacle.x + obstacle.width/2, obstacle.y + obstacle.height/2, obstacle.width/2, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // Draw bird wing
+                    ctx.fillStyle = gameState.nightMode ? '#a0281a' : '#b71c1c';
+                    ctx.beginPath();
+                    ctx.ellipse(obstacle.x + obstacle.width/2, obstacle.y + obstacle.height/2 + 5, obstacle.width/3, obstacle.height/3, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillRect(obstacle.x, obstacle.y, obstacle.width, obstacle.height);
+                    
+                    // Draw cactus spines
+                    ctx.fillStyle = gameState.nightMode ? '#087033' : '#0c7c42';
+                    for (let i = 0; i < 3; i++) {
+                        ctx.fillRect(obstacle.x - 5, obstacle.y + 10 + i * 10, 5, 5);
+                        ctx.fillRect(obstacle.x + obstacle.width, obstacle.y + 10 + i * 10, 5, 5);
+                    }
+                }
+            });
+        }
+
+        function drawGame() {
+            // Clear canvas
+            ctx.fillStyle = gameState.nightMode ? '#2d2d2d' : '#f7f7f7';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw game elements
+            drawClouds();
+            drawGround();
+            drawObstacles();
+            drawDino();
+            
+            // Draw score
+            ctx.fillStyle = gameState.nightMode ? '#e0e0e0' : '#535353';
+            ctx.font = '20px "Courier New", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(`SCORE: ${gameState.score}`, canvas.width - 20, 30);
+            ctx.fillText(`HI: ${gameState.highScore}`, canvas.width - 20, 60);
+            ctx.fillText(`SPEED: ${gameState.speed.toFixed(1)}x`, canvas.width - 20, 90);
+        }
+
+        // Game Logic
+        function updateGame() {
+            if (!gameState.gameRunning || gameState.gamePaused) return;
+            
+            // Update ground position
+            gameState.groundX -= 5 * gameState.speed;
+            if (gameState.groundX <= -40) gameState.groundX = 0;
+            
+            // Update clouds
+            gameState.clouds.forEach(cloud => {
+                cloud.x -= 1 * gameState.speed;
+            });
+            gameState.clouds = gameState.clouds.filter(cloud => cloud.x > -100);
+            
+            // Spawn new cloud
+            if (Date.now() - gameState.lastCloudTime > 3000) {
+                gameState.clouds.push({
+                    x: canvas.width,
+                    y: Math.random() * 100 + 20,
+                    size: CLOUD_SIZES[Math.floor(Math.random() * CLOUD_SIZES.length)]
+                });
+                gameState.lastCloudTime = Date.now();
+            }
+            
+            // Update obstacles
+            gameState.obstacles.forEach(obstacle => {
+                obstacle.x -= 5 * gameState.speed;
+            });
+            gameState.obstacles = gameState.obstacles.filter(obstacle => obstacle.x > -obstacle.width);
+            
+            // Spawn new obstacle
+            if (Date.now() - gameState.lastObstacleTime > 2000 / gameState.speed) {
+                const obstacleType = OBSTACLE_TYPES[Math.floor(Math.random() * OBSTACLE_TYPES.length)];
+                gameState.obstacles.push({
+                    ...obstacleType,
+                    x: canvas.width,
+                    y: canvas.height - GROUND_HEIGHT - obstacleType.height - (obstacleType.type === 'bird' ? 20 : 0)
+                });
+                gameState.lastObstacleTime = Date.now();
+            }
+            
+            // Check collisions
+            const dinoX = 50;
+            const dinoY = canvas.height - GROUND_HEIGHT - DINO_HEIGHT - (gameState.isDucking ? 20 : 0);
+            const dinoHeight = gameState.isDucking ? DINO_HEIGHT - 20 : DINO_HEIGHT;
+            
+            for (const obstacle of gameState.obstacles) {
+                if (dinoX < obstacle.x + obstacle.width &&
+                    dinoX + DINO_WIDTH > obstacle.x &&
+                    dinoY < obstacle.y + obstacle.height &&
+                    dinoY + dinoHeight > obstacle.y) {
+                    gameOver();
+                    return;
+                }
+            }
+            
+            // Update score
+            gameState.score += Math.floor(gameState.speed);
+            scoreElement.textContent = gameState.score;
+            
+            // Update speed
+            gameState.speed = 1.0 + gameState.score / 1000;
+            speedElement.textContent = gameState.speed.toFixed(1) + 'x';
+            
+            // Draw updated game
+            drawGame();
+            
+            // Request next frame
+            requestAnimationFrame(updateGame);
+        }
+
+        function gameOver() {
+            gameState.gameRunning = false;
+            gameOverlay.classList.remove('hidden');
+            gameMessage.textContent = 'GAME OVER';
+            gameMessage.classList.add('game-over');
+            
+            // Update high score
+            if (gameState.score > gameState.highScore) {
+                gameState.highScore = gameState.score;
+                localStorage.setItem('dinoHighScore', gameState.highScore);
+                highScoreElement.textContent = gameState.highScore;
+                gameMessage.textContent = 'NEW HIGH SCORE!';
+            }
+            
+            startButton.textContent = 'PLAY AGAIN';
+        }
+
+        function startGame() {
+            gameState.score = 0;
+            gameState.speed = 1.0;
+            gameState.obstacles = [];
+            gameState.clouds = [];
+            gameState.gameRunning = true;
+            gameState.gamePaused = false;
+            gameState.isJumping = false;
+            gameState.isDucking = false;
+            
+            scoreElement.textContent = '0';
+            speedElement.textContent = '1.0x';
+            gameOverlay.classList.add('hidden');
+            gameMessage.classList.remove('game-over');
+            
+            updateGame();
+        }
+
+        function jump() {
+            if (!gameState.gameRunning || gameState.isJumping) return;
+            gameState.isJumping = true;
+            gameState.isDucking = false;
+            
+            setTimeout(() => {
+                gameState.isJumping = false;
+            }, 500);
+        }
+
+        function duck() {
+            if (!gameState.gameRunning) return;
+            gameState.isDucking = true;
+            gameState.isJumping = false;
+            
+            setTimeout(() => {
+                gameState.isDucking = false;
+            }, 500);
+        }
+
+        function togglePause() {
+            if (!gameState.gameRunning) return;
+            gameState.gamePaused = !gameState.gamePaused;
+            const pauseBtn = document.getElementById('pauseBtn');
+            pauseBtn.innerHTML = gameState.gamePaused ? 
+                '<i class="fas fa-play mr-2"></i>RESUME' : 
+                '<i class="fas fa-pause mr-2"></i>PAUSE';
+            
+            if (!gameState.gamePaused) {
+                updateGame();
+            }
+        }
+
+        // Event Listeners
+        function setupEventListeners() {
+            // Game controls
+            startButton.addEventListener('click', startGame);
+            document.getElementById('jumpBtn').addEventListener('click', jump);
+            document.getElementById('duckBtn').addEventListener('click', duck);
+            document.getElementById('pauseBtn').addEventListener('click', togglePause);
+            document.getElementById('restartBtn').addEventListener('click', startGame);
+            
+            // Keyboard controls
+            document.addEventListener('keydown', (e) => {
+                if (e.code === 'Space' || e.code === 'ArrowUp') {
+                    e.preventDefault();
+                    if (!gameState.gameRunning && gameOverlay.style.display !== 'none') {
+                        startGame();
+                    } else {
+                        jump();
+                    }
+                } else if (e.code === 'ArrowDown') {
+                    e.preventDefault();
+                    duck();
+                } else if (e.code === 'KeyP') {
+                    e.preventDefault();
+                    togglePause();
+                } else if (e.code === 'KeyR') {
+                    e.preventDefault();
+                    startGame();
+                }
+            });
+            
+            // Canvas click to jump
+            canvas.addEventListener('click', (e) => {
+                if (!gameState.gameRunning && gameOverlay.style.display !== 'none') {
+                    startGame();
+                } else {
+                    jump();
+                }
+            });
+            
+            // Toggle night mode
+            document.getElementById('night-mode-toggle').addEventListener('click', () => {
+                gameState.nightMode = !gameState.nightMode;
+                document.body.classList.toggle('night-mode', gameState.nightMode);
+                const toggleBtn = document.getElementById('night-mode-toggle');
+                toggleBtn.innerHTML = gameState.nightMode ? 
+                    '<i class="fas fa-sun mr-2"></i><span>Day Mode</span>' : 
+                    '<i class="fas fa-moon mr-2"></i><span>Night Mode</span>';
+                drawGame();
+            });
+            
+            // Toggle sound
+            document.getElementById('sound-toggle').addEventListener('click', () => {
+                gameState.soundEnabled = !gameState.soundEnabled;
+                const soundBtn = document.getElementById('sound-toggle');
+                soundBtn.innerHTML = gameState.soundEnabled ? 
+                    '<i class="fas fa-volume-up mr-2"></i><span>Sound: On</span>' : 
+                    '<i class="fas fa-volume-mute mr-2"></i><span>Sound: Off</span>';
+            });
+        }
+
+        // Initialize the game when page loads
+        window.addEventListener('DOMContentLoaded', initGame);
+    </script>
+</body>
+</html>
